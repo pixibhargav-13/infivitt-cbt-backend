@@ -1,0 +1,374 @@
+openapi: 3.0.1
+info:
+  title: Infivitt CBT - Authentication & Users API
+  description: |
+    Sign-in for the three CBT roles (ADMIN, TEACHER, STUDENT), rotating refresh tokens, the signed-in
+    user's profile and password management.
+
+    Teacher and student accounts are created by the Academic API when an admin adds the person; this
+    API only authenticates them and lets an admin reset a password.
+  version: '1.0'
+servers:
+  - url: http://localhost:8080
+    description: Local Server
+
+tags:
+  - name: authentication
+    description: Login, token refresh/logout, current-user profile, password change
+  - name: user
+    description: Account administration (admin only)
+
+paths:
+  /api/v1/auth/login:
+    post:
+      tags: [ authentication ]
+      summary: Sign in with email and password
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDetailResponse'
+        '423':
+          description: Too many failed attempts; account temporarily locked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDetailResponse'
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [ authentication ]
+      summary: Exchange a refresh token for a new access + refresh token pair (rotation)
+      operationId: refresh
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: Token refreshed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Refresh token invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDetailResponse'
+
+  /api/v1/auth/logout:
+    post:
+      tags: [ authentication ]
+      summary: Revoke a refresh token
+      operationId: logout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '204':
+          description: Logged out
+
+  /api/v1/auth/me:
+    get:
+      tags: [ authentication ]
+      summary: The signed-in user and the teacher/student profile linked to the account
+      operationId: getCurrentUser
+      security:
+        - bearerAuth: [ ]
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUserResponse'
+
+  /api/v1/auth/change-password:
+    post:
+      tags: [ authentication ]
+      summary: Change the signed-in user's password; revokes every other session
+      operationId: changePassword
+      security:
+        - bearerAuth: [ ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Password changed
+        '422':
+          description: Current password wrong or new password too weak
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDetailResponse'
+
+  /api/v1/users:
+    get:
+      tags: [ user ]
+      summary: List user accounts (admin)
+      operationId: listUsers
+      security:
+        - bearerAuth: [ ]
+      parameters:
+        - name: role
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/UserRole'
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive match on name or email
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserResponse'
+
+  /api/v1/users/{userId}/reset-password:
+    post:
+      tags: [ user ]
+      summary: Issue a new temporary password (admin). The user must change it at next sign-in.
+      operationId: resetPassword
+      security:
+        - bearerAuth: [ ]
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '200':
+          description: Temporary password issued - shown once, never stored in clear
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CredentialResponse'
+
+  /api/v1/users/{userId}/active:
+    put:
+      tags: [ user ]
+      summary: Enable or disable sign-in for an account (admin)
+      operationId: setUserActive
+      security:
+        - bearerAuth: [ ]
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetActiveRequest'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+
+  schemas:
+    UserRole:
+      type: string
+      enum: [ ADMIN, TEACHER, STUDENT ]
+
+    LoginRequest:
+      type: object
+      required: [ login, password ]
+      properties:
+        login:
+          type: string
+          description: Account email address (case-insensitive)
+          maxLength: 255
+        password:
+          type: string
+          maxLength: 128
+        role:
+          $ref: '#/components/schemas/UserRole'
+          description: Optional. When the login screen has a role picker, sign-in is refused if the account holds a different role.
+
+    RefreshTokenRequest:
+      type: object
+      required: [ refreshToken ]
+      properties:
+        refreshToken:
+          type: string
+
+    ChangePasswordRequest:
+      type: object
+      required: [ currentPassword, newPassword ]
+      properties:
+        currentPassword:
+          type: string
+          maxLength: 128
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 128
+
+    ResetPasswordRequest:
+      type: object
+      properties:
+        newPassword:
+          type: string
+          description: Leave empty to have a strong temporary password generated
+          minLength: 8
+          maxLength: 128
+
+    SetActiveRequest:
+      type: object
+      required: [ active ]
+      properties:
+        active:
+          type: boolean
+
+    CredentialResponse:
+      type: object
+      required: [ userId, login, temporaryPassword ]
+      properties:
+        userId:
+          type: integer
+          format: int64
+        login:
+          type: string
+        temporaryPassword:
+          type: string
+
+    AuthResponse:
+      type: object
+      required: [ accessToken, refreshToken, tokenType, expiresIn, user ]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+          example: Bearer
+        expiresIn:
+          type: integer
+          format: int64
+          description: Access token lifetime in seconds
+        user:
+          $ref: '#/components/schemas/CurrentUserResponse'
+
+    CurrentUserResponse:
+      type: object
+      required: [ id, email, fullName, role, mustChangePassword ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+        fullName:
+          type: string
+        role:
+          $ref: '#/components/schemas/UserRole'
+        teacherId:
+          type: integer
+          format: int64
+          description: Set when role is TEACHER
+        studentId:
+          type: integer
+          format: int64
+          description: Set when role is STUDENT
+        mustChangePassword:
+          type: boolean
+        lastLoginAt:
+          type: string
+          format: date-time
+
+    UserResponse:
+      type: object
+      required: [ id, email, fullName, role, active ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+        fullName:
+          type: string
+        role:
+          $ref: '#/components/schemas/UserRole'
+        active:
+          type: boolean
+        mustChangePassword:
+          type: boolean
+        lastLoginAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    ErrorResponse:
+      type: object
+      properties:
+        status:
+          type: string
+        message:
+          type: string
+
+    ErrorDetailResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorResponse'

@@ -1,0 +1,40 @@
+# Local / single-server stack: PostgreSQL + the CBT API.
+#   cp .env.example .env   (then set JWT_SECRET, DB_PASSWORD, BOOTSTRAP_ADMIN_PASSWORD)
+#   docker compose up -d --build
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: infivitt-cbt-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME:-infivitt_cbt}
+      POSTGRES_USER: ${DB_USER:-infivitt}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-infivitt}
+    ports:
+      - "5434:5432"
+    volumes:
+      - infivitt-cbt-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${DB_USER:-infivitt} -d ${DB_NAME:-infivitt_cbt}" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build: .
+    container_name: infivitt-cbt-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  infivitt-cbt-pgdata:

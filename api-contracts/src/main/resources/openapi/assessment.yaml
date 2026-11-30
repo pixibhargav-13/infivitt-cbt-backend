@@ -1,0 +1,349 @@
+openapi: 3.0.1
+info:
+  title: Infivitt CBT - Assessment API
+  description: |
+    Test papers: the class and sections they are for, subject-wise sections of questions, the exam
+    window, duration and exam-hall settings.
+
+    `status` is derived on the server from `published` and the clock - Draft until published, then
+    Scheduled before `startAt`, Live inside the window and Completed after `endAt`.
+
+    Once any student has started a test its question paper is frozen: title, instructions, window
+    and settings may still change, but sections and questions may not.
+  version: '1.0'
+servers:
+  - url: http://localhost:8080
+    description: Local Server
+
+security:
+  - bearerAuth: [ ]
+
+tags:
+  - name: test
+    description: Test paper authoring and publishing (teachers, admins)
+
+paths:
+  /api/v1/tests:
+    get:
+      tags: [ test ]
+      summary: List test papers (teachers see their own and those covering their subjects)
+      operationId: listTests
+      parameters:
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/TestStatus'
+        - name: mine
+          in: query
+          required: false
+          description: Only tests created by the caller
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Tests, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TestResponse'
+    post:
+      tags: [ test ]
+      summary: Create a test paper (as draft, or published straight away with publish=true)
+      operationId: createTest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+
+  /api/v1/tests/{testId}:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    get:
+      tags: [ test ]
+      summary: Get a test paper
+      operationId: getTest
+      responses:
+        '200':
+          description: Test
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+    put:
+      tags: [ test ]
+      summary: Update a test paper
+      operationId: updateTest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestRequest'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+    delete:
+      tags: [ test ]
+      summary: Delete a test paper and its attempts. Questions stay in the bank.
+      operationId: deleteTest
+      responses:
+        '204':
+          description: Deleted
+
+  /api/v1/tests/{testId}/publish:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    post:
+      tags: [ test ]
+      summary: Publish a draft so the class can see and take it
+      operationId: publishTest
+      responses:
+        '200':
+          description: Published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+
+  /api/v1/tests/{testId}/unpublish:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    post:
+      tags: [ test ]
+      summary: Move a published test back to draft. Refused once any student has started it.
+      operationId: unpublishTest
+      responses:
+        '200':
+          description: Back to draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+
+  /api/v1/tests/{testId}/duplicate:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    post:
+      tags: [ test ]
+      summary: Copy a test into a new draft owned by the caller
+      operationId: duplicateTest
+      responses:
+        '201':
+          description: Copy created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    TestId:
+      name: testId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+
+  schemas:
+    TestType:
+      type: string
+      enum: [ Class Test, Unit Test, Mid Semester, End Semester, Practice, Mock Test ]
+
+    TestStatus:
+      type: string
+      enum: [ Draft, Scheduled, Live, Completed ]
+
+    TestSettings:
+      type: object
+      properties:
+        shuffleQuestions:
+          type: boolean
+          default: false
+        shuffleOptions:
+          type: boolean
+          default: true
+        negativeMarking:
+          type: boolean
+          default: true
+        showResult:
+          type: boolean
+          default: true
+        allowSolutions:
+          type: boolean
+          default: true
+        fullscreen:
+          type: boolean
+          default: true
+        tabSwitchLimit:
+          type: integer
+          minimum: 0
+          maximum: 100
+          default: 3
+          description: 0 disables the limit
+        calculator:
+          type: boolean
+          default: false
+
+    TestSectionDto:
+      type: object
+      required: [ title, subjectId, questionIds ]
+      properties:
+        id:
+          type: integer
+          format: int64
+          readOnly: true
+        title:
+          type: string
+          maxLength: 255
+        subjectId:
+          type: integer
+          format: int64
+        questionIds:
+          type: array
+          maxItems: 500
+          items:
+            type: integer
+            format: int64
+
+    TestRequest:
+      type: object
+      required: [ title, type, classId, sectionsFor, semester, sections, durationMin, startAt, endAt ]
+      properties:
+        title:
+          type: string
+          maxLength: 255
+        type:
+          $ref: '#/components/schemas/TestType'
+        classId:
+          type: integer
+          format: int64
+        sectionsFor:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        semester:
+          type: integer
+          minimum: 1
+          maximum: 4
+        sections:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/TestSectionDto'
+        durationMin:
+          type: integer
+          minimum: 1
+          maximum: 600
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        instructions:
+          type: string
+          maxLength: 20000
+        settings:
+          $ref: '#/components/schemas/TestSettings'
+        publish:
+          type: boolean
+          description: Create/save and publish in one step
+
+    TestResponse:
+      type: object
+      required: [ id, title, type, classId, sectionsFor, semester, sections, durationMin, startAt, endAt, settings, status, published, totalMarks, questionCount ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        type:
+          $ref: '#/components/schemas/TestType'
+        classId:
+          type: integer
+          format: int64
+        className:
+          type: string
+        sectionsFor:
+          type: array
+          items:
+            type: string
+        semester:
+          type: integer
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestSectionDto'
+        durationMin:
+          type: integer
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        instructions:
+          type: string
+        settings:
+          $ref: '#/components/schemas/TestSettings'
+        status:
+          $ref: '#/components/schemas/TestStatus'
+        published:
+          type: boolean
+        publishedAt:
+          type: string
+          format: date-time
+        totalMarks:
+          type: number
+          format: double
+        questionCount:
+          type: integer
+        attemptCount:
+          type: integer
+          description: Students who have started
+        submittedCount:
+          type: integer
+        createdBy:
+          type: integer
+          format: int64
+          description: Teacher id of the author (empty when an admin created it)
+        createdByName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time

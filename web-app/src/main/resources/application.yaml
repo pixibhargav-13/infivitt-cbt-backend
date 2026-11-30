@@ -1,0 +1,121 @@
+server:
+  port: ${PORT:8080}
+  # Behind nginx / a load balancer: trust X-Forwarded-For/Proto so request.getRemoteAddr() is the
+  # student's address (login rate limit, audit log) and redirects keep https.
+  forward-headers-strategy: framework
+  compression:
+    enabled: true
+    mime-types: application/json,text/csv
+  shutdown: graceful
+  tomcat:
+    max-swallow-size: 2MB
+
+spring:
+  application:
+    name: infivitt-cbt
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5434}/${DB_NAME:infivitt_cbt}
+    username: ${DB_USER:infivitt}
+    password: ${DB_PASSWORD:infivitt}
+    hikari:
+      # Exam autosaves are short transactions; a modest pool serves hundreds of students.
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      minimum-idle: 2
+      connection-timeout: 10000
+  jackson:
+    default-property-inclusion: non_null
+    deserialization:
+      fail-on-null-for-primitives: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_batch_fetch_size: 100
+        jdbc:
+          batch_size: 100
+          time_zone: UTC
+        order_inserts: true
+        order_updates: true
+  flyway:
+    enabled: true
+    # Schema only by default; sample data is a separate, opt-in location:
+    #   FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/seed
+    locations: ${FLYWAY_LOCATIONS:classpath:db/migration}
+    ignore-migration-patterns: "*:missing"
+  task:
+    scheduling:
+      pool:
+        size: 2
+
+app:
+  jwt:
+    # REQUIRED in every real environment: a random value of at least 32 bytes.
+    secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
+    issuer: infivitt-cbt
+    access-token-ttl-minutes: ${ACCESS_TOKEN_TTL_MINUTES:30}
+    refresh-token-ttl-days: ${REFRESH_TOKEN_TTL_DAYS:7}
+  security:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:4000}
+    max-failed-logins: ${MAX_FAILED_LOGINS:5}
+    lock-minutes: ${LOCK_MINUTES:15}
+    login-requests-per-minute-per-ip: ${LOGIN_RATE_PER_IP:30}
+    api-docs-public: ${API_DOCS_PUBLIC:true}
+  bootstrap-admin:
+    email: ${BOOTSTRAP_ADMIN_EMAIL:admin@infivitt.local}
+    # Empty = generate one and print it once to the log.
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    full-name: ${BOOTSTRAP_ADMIN_NAME:Administrator}
+  exam:
+    grace-seconds: ${EXAM_GRACE_SECONDS:30}
+    solutions-after-window-closes: ${EXAM_SOLUTIONS_AFTER_WINDOW:true}
+    sweep-interval-ms: 30000
+    sweep-batch-size: 200
+  audit:
+    retention-days: ${AUDIT_RETENTION_DAYS:365}
+  demo:
+    # Fills an empty database with a sample school (boards, classes, subjects, teachers, students,
+    # questions and tests). Never enable in production.
+    enabled: ${DEMO_DATA:false}
+
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_PUBLIC:true}
+  swagger-ui:
+    enabled: ${API_DOCS_PUBLIC:true}
+    path: /swagger-ui.html
+    # The contracts themselves, not a reflection of the controllers.
+    urls:
+      - name: Authentication & users
+        url: /openapi/auth.yaml
+      - name: Academic
+        url: /openapi/academic.yaml
+      - name: Question bank
+        url: /openapi/question-bank.yaml
+      - name: Assessment (tests)
+        url: /openapi/assessment.yaml
+      - name: Exam
+        url: /openapi/exam.yaml
+      - name: Reports & analytics
+        url: /openapi/report.yaml
+      - name: Audit
+        url: /openapi/audit.yaml
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: [ health, info ]
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  level:
+    root: INFO
+    com.infivitt.cbt: INFO

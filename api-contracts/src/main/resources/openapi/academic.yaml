@@ -1,0 +1,1050 @@
+openapi: 3.0.1
+info:
+  title: Infivitt CBT - Academic API
+  description: |
+    The institution's academic structure: institute profile, boards, classes (with sections and
+    semesters), subjects with their chapter/topic syllabus, teachers and students.
+
+    Creating a teacher or student also creates their sign-in account and returns a one-time
+    temporary password.
+  version: '1.0'
+servers:
+  - url: http://localhost:8080
+    description: Local Server
+
+security:
+  - bearerAuth: [ ]
+
+tags:
+  - name: institute
+    description: Institute profile shown across the app
+  - name: board
+    description: Examination boards (CBSE, ICSE, state boards)
+  - name: class
+    description: Classes under a board, with sections and semesters
+  - name: subject
+    description: Subjects of a class and their chapter / topic syllabus
+  - name: teacher
+    description: Teachers, their subjects and class-teacher assignment
+  - name: student
+    description: Students, single and bulk enrolment
+
+paths:
+  /api/v1/institute:
+    get:
+      tags: [ institute ]
+      summary: Institute profile
+      operationId: getInstitute
+      responses:
+        '200':
+          description: Institute
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstituteDto'
+    put:
+      tags: [ institute ]
+      summary: Update the institute profile (admin)
+      operationId: updateInstitute
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstituteDto'
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstituteDto'
+
+  /api/v1/boards:
+    get:
+      tags: [ board ]
+      summary: List boards
+      operationId: listBoards
+      responses:
+        '200':
+          description: Boards
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BoardResponse'
+    post:
+      tags: [ board ]
+      summary: Create a board (admin)
+      operationId: createBoard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BoardRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoardResponse'
+
+  /api/v1/boards/{boardId}:
+    parameters:
+      - $ref: '#/components/parameters/BoardId'
+    get:
+      tags: [ board ]
+      summary: Get a board
+      operationId: getBoard
+      responses:
+        '200':
+          description: Board
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoardResponse'
+    put:
+      tags: [ board ]
+      summary: Update a board (admin)
+      operationId: updateBoard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BoardRequest'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoardResponse'
+    delete:
+      tags: [ board ]
+      summary: Delete a board (admin). Refused while classes exist under it.
+      operationId: deleteBoard
+      responses:
+        '204':
+          description: Deleted
+
+  /api/v1/classes:
+    get:
+      tags: [ class ]
+      summary: List classes
+      operationId: listClasses
+      parameters:
+        - name: boardId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Classes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClassResponse'
+    post:
+      tags: [ class ]
+      summary: Create a class (admin)
+      operationId: createClass
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassResponse'
+
+  /api/v1/classes/{classId}:
+    parameters:
+      - $ref: '#/components/parameters/ClassId'
+    get:
+      tags: [ class ]
+      summary: Get a class
+      operationId: getClassLevel
+      responses:
+        '200':
+          description: Class
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassResponse'
+    put:
+      tags: [ class ]
+      summary: Update a class (admin). A section that still has students cannot be removed.
+      operationId: updateClass
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassRequest'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassResponse'
+    delete:
+      tags: [ class ]
+      summary: Delete a class (admin). Refused while it has students, subjects or tests.
+      operationId: deleteClass
+      responses:
+        '204':
+          description: Deleted
+
+  /api/v1/subjects:
+    get:
+      tags: [ subject ]
+      summary: List subjects with syllabus
+      operationId: listSubjects
+      parameters:
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: mine
+          in: query
+          required: false
+          description: Teacher only - restrict to the subjects assigned to the caller
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Subjects
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SubjectResponse'
+    post:
+      tags: [ subject ]
+      summary: Create a subject with its syllabus (admin)
+      operationId: createSubject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubjectRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubjectResponse'
+
+  /api/v1/subjects/{subjectId}:
+    parameters:
+      - $ref: '#/components/parameters/SubjectId'
+    get:
+      tags: [ subject ]
+      summary: Get a subject
+      operationId: getSubject
+      responses:
+        '200':
+          description: Subject
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubjectResponse'
+    put:
+      tags: [ subject ]
+      summary: |
+        Update a subject and its syllabus (admin). Chapters are matched by id: chapters without an id
+        are added, missing ones are removed (refused while questions are tagged to them).
+      operationId: updateSubject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubjectRequest'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubjectResponse'
+    delete:
+      tags: [ subject ]
+      summary: Delete a subject (admin). Questions tagged to it stay in the bank.
+      operationId: deleteSubject
+      responses:
+        '204':
+          description: Deleted
+
+  /api/v1/subjects/{subjectId}/teachers:
+    parameters:
+      - $ref: '#/components/parameters/SubjectId'
+    put:
+      tags: [ subject ]
+      summary: Replace the set of teachers who teach this subject (admin)
+      operationId: assignSubjectTeachers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdListRequest'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubjectResponse'
+
+  /api/v1/teachers:
+    get:
+      tags: [ teacher ]
+      summary: List teachers
+      operationId: listTeachers
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/TeacherStatus'
+        - name: subjectId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Teachers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TeacherResponse'
+    post:
+      tags: [ teacher ]
+      summary: Add a teacher and create their sign-in account (admin)
+      operationId: createTeacher
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeacherRequest'
+      responses:
+        '201':
+          description: Created - credentials are returned once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherCreatedResponse'
+
+  /api/v1/teachers/{teacherId}:
+    parameters:
+      - $ref: '#/components/parameters/TeacherId'
+    get:
+      tags: [ teacher ]
+      summary: Get a teacher
+      operationId: getTeacher
+      responses:
+        '200':
+          description: Teacher
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherResponse'
+    put:
+      tags: [ teacher ]
+      summary: Update a teacher (admin)
+      operationId: updateTeacher
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeacherRequest'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherResponse'
+    delete:
+      tags: [ teacher ]
+      summary: Remove a teacher (admin). Their questions and tests stay; sign-in is disabled.
+      operationId: deleteTeacher
+      responses:
+        '204':
+          description: Removed
+
+  /api/v1/students:
+    get:
+      tags: [ student ]
+      summary: List students (admin, teacher)
+      operationId: listStudents
+      parameters:
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: section
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/StudentStatus'
+        - name: q
+          in: query
+          required: false
+          description: Matches name, roll no or email
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Students
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentPage'
+    post:
+      tags: [ student ]
+      summary: Enrol a student and create their sign-in account (admin)
+      operationId: createStudent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentRequest'
+      responses:
+        '201':
+          description: Created - credentials are returned once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentCreatedResponse'
+
+  /api/v1/students/import:
+    post:
+      tags: [ student ]
+      summary: |
+        Bulk enrol students (admin). Rows are matched on email: an existing student is updated, a new
+        one is created with an account. Invalid rows are reported and skipped; valid rows are saved.
+      operationId: importStudents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentImportRequest'
+      responses:
+        '200':
+          description: Import result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentImportResponse'
+
+  /api/v1/students/bulk-delete:
+    post:
+      tags: [ student ]
+      summary: Remove several students (admin). Past attempts remain in reports.
+      operationId: deleteStudents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdListRequest'
+      responses:
+        '204':
+          description: Removed
+
+  /api/v1/students/{studentId}:
+    parameters:
+      - $ref: '#/components/parameters/StudentId'
+    get:
+      tags: [ student ]
+      summary: Get a student (admin, teacher, or the student themself)
+      operationId: getStudent
+      responses:
+        '200':
+          description: Student
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentResponse'
+    put:
+      tags: [ student ]
+      summary: Update a student (admin)
+      operationId: updateStudent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentRequest'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentResponse'
+    delete:
+      tags: [ student ]
+      summary: Remove a student (admin). Past attempts remain in reports.
+      operationId: deleteStudent
+      responses:
+        '204':
+          description: Removed
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    BoardId:
+      name: boardId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    ClassId:
+      name: classId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    SubjectId:
+      name: subjectId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    TeacherId:
+      name: teacherId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    StudentId:
+      name: studentId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Zero-based page index
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000
+        default: 50
+
+  schemas:
+    IdListRequest:
+      type: object
+      required: [ ids ]
+      properties:
+        ids:
+          type: array
+          maxItems: 5000
+          items:
+            type: integer
+            format: int64
+
+    InstituteDto:
+      type: object
+      required: [ name ]
+      properties:
+        name:
+          type: string
+          maxLength: 255
+        city:
+          type: string
+          maxLength: 255
+        code:
+          type: string
+          maxLength: 64
+        session:
+          type: string
+          description: Academic session label, e.g. 2026-27
+          maxLength: 32
+        address:
+          type: string
+          maxLength: 1000
+        phone:
+          type: string
+          maxLength: 32
+        email:
+          type: string
+          maxLength: 255
+        logoUrl:
+          type: string
+          maxLength: 1000
+
+    BoardRequest:
+      type: object
+      required: [ name, code ]
+      properties:
+        name:
+          type: string
+          maxLength: 255
+        code:
+          type: string
+          maxLength: 32
+        description:
+          type: string
+          maxLength: 1000
+        medium:
+          type: string
+          maxLength: 100
+        color:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+
+    BoardResponse:
+      type: object
+      required: [ id, name, code ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        code:
+          type: string
+        description:
+          type: string
+        medium:
+          type: string
+        color:
+          type: string
+        classCount:
+          type: integer
+        studentCount:
+          type: integer
+
+    Stream:
+      type: string
+      enum: [ Science, Commerce, Arts ]
+
+    ClassRequest:
+      type: object
+      required: [ boardId, name, sections, semesters ]
+      properties:
+        boardId:
+          type: integer
+          format: int64
+        name:
+          type: string
+          maxLength: 100
+          example: Class 10
+        stream:
+          $ref: '#/components/schemas/Stream'
+        sections:
+          type: array
+          minItems: 1
+          maxItems: 26
+          items:
+            type: string
+            maxLength: 10
+        semesters:
+          type: integer
+          minimum: 1
+          maximum: 4
+
+    ClassResponse:
+      type: object
+      required: [ id, boardId, name, sections, semesters ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        boardId:
+          type: integer
+          format: int64
+        boardCode:
+          type: string
+        name:
+          type: string
+        stream:
+          $ref: '#/components/schemas/Stream'
+        displayName:
+          type: string
+          description: e.g. "Class 11 Science · CBSE"
+        sections:
+          type: array
+          items:
+            type: string
+        semesters:
+          type: integer
+        studentCount:
+          type: integer
+
+    ChapterDto:
+      type: object
+      required: [ name ]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Omit for a new chapter
+        name:
+          type: string
+          maxLength: 255
+        topics:
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 255
+
+    SubjectRequest:
+      type: object
+      required: [ classId, name, code ]
+      properties:
+        classId:
+          type: integer
+          format: int64
+        name:
+          type: string
+          maxLength: 255
+        code:
+          type: string
+          maxLength: 32
+        color:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+        chapters:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/ChapterDto'
+
+    SubjectResponse:
+      type: object
+      required: [ id, classId, name, code, chapters, teacherIds ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        classId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        code:
+          type: string
+        color:
+          type: string
+        chapters:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChapterDto'
+        teacherIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        questionCount:
+          type: integer
+
+    TeacherStatus:
+      type: string
+      enum: [ Active, On Leave, Inactive ]
+
+    ClassSectionRef:
+      type: object
+      required: [ classId, section ]
+      properties:
+        classId:
+          type: integer
+          format: int64
+        section:
+          type: string
+
+    TeacherRequest:
+      type: object
+      required: [ name, email ]
+      properties:
+        name:
+          type: string
+          maxLength: 255
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        phone:
+          type: string
+          maxLength: 32
+        empId:
+          type: string
+          maxLength: 64
+          description: Generated when omitted
+        qualification:
+          type: string
+          maxLength: 255
+        subjectIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        classTeacherOf:
+          $ref: '#/components/schemas/ClassSectionRef'
+        status:
+          $ref: '#/components/schemas/TeacherStatus'
+        joinedAt:
+          type: string
+          format: date
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: Initial password (create only). Generated when omitted.
+
+    TeacherResponse:
+      type: object
+      required: [ id, name, email, empId, subjectIds, status ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        userId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        empId:
+          type: string
+        qualification:
+          type: string
+        subjectIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        classTeacherOf:
+          $ref: '#/components/schemas/ClassSectionRef'
+        status:
+          $ref: '#/components/schemas/TeacherStatus'
+        joinedAt:
+          type: string
+          format: date
+        questionCount:
+          type: integer
+        testCount:
+          type: integer
+
+    TeacherCreatedResponse:
+      type: object
+      required: [ teacher, credential ]
+      properties:
+        teacher:
+          $ref: '#/components/schemas/TeacherResponse'
+        credential:
+          $ref: '#/components/schemas/Credential'
+
+    StudentStatus:
+      type: string
+      enum: [ Active, Inactive ]
+
+    StudentRequest:
+      type: object
+      required: [ name, rollNo, classId, section, email ]
+      properties:
+        name:
+          type: string
+          maxLength: 255
+        rollNo:
+          type: string
+          maxLength: 32
+        classId:
+          type: integer
+          format: int64
+        section:
+          type: string
+          maxLength: 10
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        phone:
+          type: string
+          maxLength: 32
+        guardian:
+          type: string
+          maxLength: 255
+        status:
+          $ref: '#/components/schemas/StudentStatus'
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: Initial password (create only). Generated when omitted.
+
+    StudentResponse:
+      type: object
+      required: [ id, name, rollNo, classId, section, email, status ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        userId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        rollNo:
+          type: string
+        classId:
+          type: integer
+          format: int64
+        section:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        guardian:
+          type: string
+        status:
+          $ref: '#/components/schemas/StudentStatus'
+
+    StudentPage:
+      type: object
+      required: [ items, page, size, totalItems, totalPages ]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentResponse'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+
+    StudentCreatedResponse:
+      type: object
+      required: [ student, credential ]
+      properties:
+        student:
+          $ref: '#/components/schemas/StudentResponse'
+        credential:
+          $ref: '#/components/schemas/Credential'
+
+    Credential:
+      type: object
+      required: [ userId, login ]
+      properties:
+        userId:
+          type: integer
+          format: int64
+        login:
+          type: string
+        temporaryPassword:
+          type: string
+          description: Present only when the password was generated by the server
+
+    StudentImportRequest:
+      type: object
+      required: [ rows ]
+      properties:
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 5000
+          items:
+            $ref: '#/components/schemas/StudentRequest'
+
+    ImportRowError:
+      type: object
+      required: [ row, message ]
+      properties:
+        row:
+          type: integer
+          description: 1-based position in the submitted rows
+        message:
+          type: string
+
+    StudentImportResponse:
+      type: object
+      required: [ created, updated, errors, credentials ]
+      properties:
+        created:
+          type: integer
+        updated:
+          type: integer
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportRowError'
+        credentials:
+          type: array
+          description: Sign-in details for newly created students (one-time)
+          items:
+            $ref: '#/components/schemas/Credential'

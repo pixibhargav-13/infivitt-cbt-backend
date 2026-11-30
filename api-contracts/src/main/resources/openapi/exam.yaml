@@ -1,0 +1,1016 @@
+openapi: 3.0.1
+info:
+  title: Infivitt CBT - Exam API
+  description: |
+    The exam hall. A student starts (or resumes) an attempt, receives the question paper with no
+    answer key in it, autosaves answers, reports proctoring events and submits.
+
+    The server owns the clock: the deadline is fixed when the attempt starts as
+    min(start + duration, test end). Saves after the deadline are refused and the attempt is
+    submitted automatically, also by a background sweeper for students who simply close the tab.
+
+    Question and option order are shuffled on the server per attempt when the test asks for it, and
+    the right-hand column of MATCH questions is always shuffled, so the paper never reveals an
+    answer. Answers to MATCH questions are given against the displayed order.
+
+    Scoring happens on the server. SHORT and LONG answers wait for a teacher's marks.
+  version: '1.0'
+servers:
+  - url: http://localhost:8080
+    description: Local Server
+
+security:
+  - bearerAuth: [ ]
+
+tags:
+  - name: student-exam
+    description: The student's tests and the live exam session
+  - name: result
+    description: Scored answer sheet of one attempt
+  - name: evaluation
+    description: Teacher marking of SHORT / LONG answers
+  - name: attempt-record
+    description: Raw attempts for staff-side reporting
+
+paths:
+  /api/v1/student/tests:
+    get:
+      tags: [ student-exam ]
+      summary: Published tests for the signed-in student's class and section, with their attempt state
+      operationId: listMyTests
+      responses:
+        '200':
+          description: Tests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StudentTestCard'
+
+  /api/v1/student/tests/{testId}:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    get:
+      tags: [ student-exam ]
+      summary: One test as the student sees it before starting (instructions, window, state)
+      operationId: getMyTest
+      responses:
+        '200':
+          description: Test
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentTestCard'
+
+  /api/v1/tests/{testId}/attempts:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    post:
+      tags: [ student-exam ]
+      summary: Start the test, or resume the student's unfinished attempt
+      operationId: startAttempt
+      responses:
+        '200':
+          description: Exam session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamSession'
+        '422':
+          description: Test not live, not for this student, or already submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDetailResponse'
+
+  /api/v1/attempts/{attemptId}/session:
+    parameters:
+      - $ref: '#/components/parameters/AttemptId'
+    get:
+      tags: [ student-exam ]
+      summary: Reload the exam session (after a refresh or reconnect)
+      operationId: getSession
+      responses:
+        '200':
+          description: Exam session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamSession'
+
+  /api/v1/attempts/{attemptId}/answers:
+    parameters:
+      - $ref: '#/components/parameters/AttemptId'
+    put:
+      tags: [ student-exam ]
+      summary: Autosave one or more answers, palette states and time spent
+      operationId: saveAnswers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveAnswersRequest'
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveAnswersResponse'
+
+  /api/v1/attempts/{attemptId}/proctor-events:
+    parameters:
+      - $ref: '#/components/parameters/AttemptId'
+    post:
+      tags: [ student-exam ]
+      summary: Report a proctoring event. Reaching the tab-switch limit submits the attempt.
+      operationId: reportProctorEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProctorEventRequest'
+      responses:
+        '200':
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProctorEventResponse'
+
+  /api/v1/attempts/{attemptId}/submit:
+    parameters:
+      - $ref: '#/components/parameters/AttemptId'
+    post:
+      tags: [ student-exam ]
+      summary: Submit the attempt, optionally saving last answers in the same call. Idempotent.
+      operationId: submitAttempt
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitAttemptRequest'
+      responses:
+        '200':
+          description: Submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmitAttemptResponse'
+
+  /api/v1/attempts/{attemptId}/result:
+    parameters:
+      - $ref: '#/components/parameters/AttemptId'
+    get:
+      tags: [ result ]
+      summary: |
+        Scored answer sheet. Students see their own, limited by the test's showResult and
+        allowSolutions settings; teachers and admins see everything.
+      operationId: getAttemptResult
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptResult'
+
+  /api/v1/student/tests/{testId}/result:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    get:
+      tags: [ result ]
+      summary: The signed-in student's result for a test
+      operationId: getMyTestResult
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptResult'
+
+  /api/v1/attempts:
+    get:
+      tags: [ attempt-record ]
+      summary: Raw attempts with canonical answers, for staff reports (admins; teachers see tests they can view)
+      operationId: listAttemptRecords
+      parameters:
+        - name: testId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Attempts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AttemptRecord'
+
+  /api/v1/evaluation/queue:
+    get:
+      tags: [ evaluation ]
+      summary: SHORT / LONG answers awaiting (or given) marks in the caller's subjects
+      operationId: getEvaluationQueue
+      parameters:
+        - name: testId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: includeEvaluated
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Items, oldest submission first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EvaluationItem'
+
+  /api/v1/attempts/{attemptId}/questions/{questionId}/marks:
+    parameters:
+      - $ref: '#/components/parameters/AttemptId'
+      - name: questionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    put:
+      tags: [ evaluation ]
+      summary: Award marks for a SHORT / LONG answer (0 to the question's marks)
+      operationId: awardMarks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AwardMarksRequest'
+      responses:
+        '200':
+          description: Saved; the attempt's score is recomputed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationItem'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    TestId:
+      name: testId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    AttemptId:
+      name: attemptId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+
+  schemas:
+    QuestionType:
+      type: string
+      enum: [ MCQ, MSQ, TRUE_FALSE, FILL_BLANK, NUMERIC, MATCH, ASSERTION, SHORT, LONG ]
+
+    TestStatus:
+      type: string
+      enum: [ Draft, Scheduled, Live, Completed ]
+
+    AttemptState:
+      type: string
+      enum: [ NOT_STARTED, IN_PROGRESS, SUBMITTED ]
+
+    QStatus:
+      type: string
+      enum: [ notVisited, notAnswered, answered, marked, answeredMarked ]
+
+    Verdict:
+      type: string
+      enum: [ correct, wrong, partial, skipped, pending ]
+
+    ExamSettings:
+      type: object
+      properties:
+        shuffleQuestions:
+          type: boolean
+        shuffleOptions:
+          type: boolean
+        negativeMarking:
+          type: boolean
+        showResult:
+          type: boolean
+        allowSolutions:
+          type: boolean
+        fullscreen:
+          type: boolean
+        tabSwitchLimit:
+          type: integer
+        calculator:
+          type: boolean
+
+    AnswerPayload:
+      type: object
+      description: |
+        Exactly one member is used, by question type:
+        selected - MCQ, MSQ, TRUE_FALSE, ASSERTION (option ids);
+        text - FILL_BLANK, NUMERIC (as typed), SHORT, LONG;
+        matches - MATCH, left index -> position in the displayed right column.
+      properties:
+        selected:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 16
+        text:
+          type: string
+          maxLength: 20000
+        matches:
+          type: object
+          additionalProperties:
+            type: integer
+
+    StudentTestCard:
+      type: object
+      required: [ testId, title, type, durationMin, startAt, endAt, status, totalMarks, questionCount, attemptState ]
+      properties:
+        testId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        type:
+          type: string
+        classId:
+          type: integer
+          format: int64
+        semester:
+          type: integer
+        subjects:
+          type: array
+          items:
+            type: string
+        durationMin:
+          type: integer
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/TestStatus'
+        totalMarks:
+          type: number
+          format: double
+        questionCount:
+          type: integer
+        instructions:
+          type: string
+        settings:
+          $ref: '#/components/schemas/ExamSettings'
+        attemptState:
+          $ref: '#/components/schemas/AttemptState'
+        attemptId:
+          type: integer
+          format: int64
+        submittedAt:
+          type: string
+          format: date-time
+        score:
+          type: number
+          format: double
+          description: Only when the test shows results
+        percent:
+          type: number
+          format: double
+        pendingEvaluation:
+          type: integer
+        sections:
+          type: array
+          description: Paper pattern - sections and question stubs (type and marks only, never the question or its key)
+          items:
+            $ref: '#/components/schemas/StudentTestSection'
+
+    QuestionStub:
+      type: object
+      required: [ id, type, marks, negative ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        subjectId:
+          type: integer
+          format: int64
+        chapterId:
+          type: integer
+          format: int64
+        marks:
+          type: number
+          format: double
+        negative:
+          type: number
+          format: double
+
+    StudentTestSection:
+      type: object
+      required: [ id, title, subjectId, questions ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        subjectId:
+          type: integer
+          format: int64
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionStub'
+
+    AttemptAnswerRecord:
+      type: object
+      required: [ questionId, status, timeSpentSec ]
+      properties:
+        questionId:
+          type: integer
+          format: int64
+        answer:
+          $ref: '#/components/schemas/AnswerPayload'
+        status:
+          $ref: '#/components/schemas/QStatus'
+        timeSpentSec:
+          type: integer
+        manualMarks:
+          type: number
+          format: double
+        remark:
+          type: string
+
+    AttemptRecord:
+      type: object
+      required: [ id, testId, studentId, startedAt, tabSwitches, answers ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        testId:
+          type: integer
+          format: int64
+        studentId:
+          type: integer
+          format: int64
+        startedAt:
+          type: string
+          format: date-time
+        submittedAt:
+          type: string
+          format: date-time
+        submitReason:
+          type: string
+        tabSwitches:
+          type: integer
+        answers:
+          type: array
+          description: Canonical answers (MATCH in answer-key order)
+          items:
+            $ref: '#/components/schemas/AttemptAnswerRecord'
+
+    PaperOption:
+      type: object
+      required: [ id, text ]
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+
+    PaperQuestion:
+      type: object
+      required: [ id, number, type, text, marks, negative ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          description: 1-based position across the whole paper
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        text:
+          type: string
+        reason:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaperOption'
+        matchLeft:
+          type: array
+          items:
+            type: string
+        matchRight:
+          type: array
+          description: Shuffled right column; MATCH answers refer to positions in this list
+          items:
+            type: string
+        marks:
+          type: number
+          format: double
+        negative:
+          type: number
+          format: double
+          description: Marks deducted for a wrong answer (0 when negative marking is off)
+
+    PaperSection:
+      type: object
+      required: [ id, title, subjectId, questions ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        subjectId:
+          type: integer
+          format: int64
+        subjectName:
+          type: string
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaperQuestion'
+
+    AnswerState:
+      type: object
+      required: [ questionId, status, timeSpentSec ]
+      properties:
+        questionId:
+          type: integer
+          format: int64
+        answer:
+          $ref: '#/components/schemas/AnswerPayload'
+        status:
+          $ref: '#/components/schemas/QStatus'
+        timeSpentSec:
+          type: integer
+
+    ExamSession:
+      type: object
+      required: [ attemptId, testId, title, durationMin, startedAt, deadlineAt, serverTime, remainingSeconds, tabSwitches, settings, submitted, sections, answers ]
+      properties:
+        attemptId:
+          type: integer
+          format: int64
+        testId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        instructions:
+          type: string
+        durationMin:
+          type: integer
+        startedAt:
+          type: string
+          format: date-time
+        deadlineAt:
+          type: string
+          format: date-time
+        serverTime:
+          type: string
+          format: date-time
+          description: Use to correct the client clock
+        remainingSeconds:
+          type: integer
+          format: int64
+        tabSwitches:
+          type: integer
+        settings:
+          $ref: '#/components/schemas/ExamSettings'
+        submitted:
+          type: boolean
+        submittedAt:
+          type: string
+          format: date-time
+        totalMarks:
+          type: number
+          format: double
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaperSection'
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnswerState'
+
+    AnswerSaveItem:
+      type: object
+      required: [ questionId ]
+      properties:
+        questionId:
+          type: integer
+          format: int64
+        answer:
+          $ref: '#/components/schemas/AnswerPayload'
+        clear:
+          type: boolean
+          description: Remove any saved answer ("Clear response")
+        status:
+          $ref: '#/components/schemas/QStatus'
+        timeSpentDeltaSec:
+          type: integer
+          minimum: 0
+          maximum: 36000
+          description: Seconds spent on the question since the last save
+
+    SaveAnswersRequest:
+      type: object
+      required: [ items ]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/AnswerSaveItem'
+
+    SaveAnswersResponse:
+      type: object
+      required: [ savedAt, remainingSeconds, submitted ]
+      properties:
+        savedAt:
+          type: string
+          format: date-time
+        remainingSeconds:
+          type: integer
+          format: int64
+        submitted:
+          type: boolean
+          description: True when the deadline had passed and the attempt was submitted instead
+
+    ProctorEventType:
+      type: string
+      enum: [ TAB_SWITCH, FULLSCREEN_EXIT ]
+
+    ProctorEventRequest:
+      type: object
+      required: [ type ]
+      properties:
+        type:
+          $ref: '#/components/schemas/ProctorEventType'
+
+    ProctorEventResponse:
+      type: object
+      required: [ tabSwitches, tabSwitchLimit, submitted ]
+      properties:
+        tabSwitches:
+          type: integer
+        tabSwitchLimit:
+          type: integer
+        submitted:
+          type: boolean
+
+    SubmitAttemptRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 255
+          description: e.g. "Time is up" (client timer) - informational
+        items:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/AnswerSaveItem'
+
+    SubmitAttemptResponse:
+      type: object
+      required: [ attemptId, submittedAt, resultVisible ]
+      properties:
+        attemptId:
+          type: integer
+          format: int64
+        submittedAt:
+          type: string
+          format: date-time
+        submitReason:
+          type: string
+        resultVisible:
+          type: boolean
+
+    ResultSummary:
+      type: object
+      required: [ score, total, percent, grade, correct, wrong, partial, skipped, pending ]
+      properties:
+        score:
+          type: number
+          format: double
+        total:
+          type: number
+          format: double
+        percent:
+          type: number
+          format: double
+        grade:
+          type: string
+        gradeColor:
+          type: string
+        correct:
+          type: integer
+        wrong:
+          type: integer
+        partial:
+          type: integer
+        skipped:
+          type: integer
+        pending:
+          type: integer
+
+    SectionScore:
+      type: object
+      required: [ id, title, subjectId, score, total, correct, wrong, skipped ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        subjectId:
+          type: integer
+          format: int64
+        score:
+          type: number
+          format: double
+        total:
+          type: number
+          format: double
+        correct:
+          type: integer
+        wrong:
+          type: integer
+        skipped:
+          type: integer
+
+    ResultOption:
+      type: object
+      required: [ id, text ]
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+
+    ResultPair:
+      type: object
+      required: [ left, right ]
+      properties:
+        left:
+          type: string
+        right:
+          type: string
+
+    ResultQuestion:
+      type: object
+      required: [ questionId, sectionId, number, type, text, marks, verdict, awarded, timeSpentSec ]
+      properties:
+        questionId:
+          type: integer
+          format: int64
+        sectionId:
+          type: integer
+          format: int64
+        number:
+          type: integer
+        type:
+          $ref: '#/components/schemas/QuestionType'
+        subjectId:
+          type: integer
+          format: int64
+        chapterId:
+          type: integer
+          format: int64
+        text:
+          type: string
+        reason:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResultOption'
+        pairs:
+          type: array
+          description: In answer-key order; a MATCH answer is right where matches[i] == i
+          items:
+            $ref: '#/components/schemas/ResultPair'
+        marks:
+          type: number
+          format: double
+        negative:
+          type: number
+          format: double
+        answer:
+          $ref: '#/components/schemas/AnswerPayload'
+        status:
+          $ref: '#/components/schemas/QStatus'
+        verdict:
+          $ref: '#/components/schemas/Verdict'
+        awarded:
+          type: number
+          format: double
+        timeSpentSec:
+          type: integer
+        correct:
+          type: array
+          description: Answer key - only when solutions are visible
+          items:
+            type: string
+        answerText:
+          type: string
+        numericValue:
+          type: number
+          format: double
+        numericTolerance:
+          type: number
+          format: double
+        explanation:
+          type: string
+        evaluatorRemark:
+          type: string
+
+    AttemptResult:
+      type: object
+      required: [ attemptId, testId, testTitle, studentId, resultVisible, solutionsVisible ]
+      properties:
+        attemptId:
+          type: integer
+          format: int64
+        testId:
+          type: integer
+          format: int64
+        testTitle:
+          type: string
+        studentId:
+          type: integer
+          format: int64
+        studentName:
+          type: string
+        rollNo:
+          type: string
+        section:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        submittedAt:
+          type: string
+          format: date-time
+        submitReason:
+          type: string
+        timeTakenSec:
+          type: integer
+          format: int64
+        tabSwitches:
+          type: integer
+        resultVisible:
+          type: boolean
+        solutionsVisible:
+          type: boolean
+        summary:
+          $ref: '#/components/schemas/ResultSummary'
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/SectionScore'
+        rank:
+          type: integer
+        outOf:
+          type: integer
+        percentile:
+          type: number
+          format: double
+        classAverage:
+          type: number
+          format: double
+        highest:
+          type: number
+          format: double
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResultQuestion'
+
+    EvaluationItem:
+      type: object
+      required: [ attemptId, testId, studentId, questionId, maxMarks, evaluated ]
+      properties:
+        attemptId:
+          type: integer
+          format: int64
+        testId:
+          type: integer
+          format: int64
+        testTitle:
+          type: string
+        studentId:
+          type: integer
+          format: int64
+        studentName:
+          type: string
+        rollNo:
+          type: string
+        section:
+          type: string
+        questionId:
+          type: integer
+          format: int64
+        subjectId:
+          type: integer
+          format: int64
+        questionType:
+          $ref: '#/components/schemas/QuestionType'
+        questionText:
+          type: string
+        modelAnswer:
+          type: string
+        studentAnswer:
+          type: string
+        maxMarks:
+          type: number
+          format: double
+        awardedMarks:
+          type: number
+          format: double
+        remark:
+          type: string
+        evaluated:
+          type: boolean
+        evaluatedBy:
+          type: string
+        evaluatedAt:
+          type: string
+          format: date-time
+        submittedAt:
+          type: string
+          format: date-time
+
+    AwardMarksRequest:
+      type: object
+      required: [ marks ]
+      properties:
+        marks:
+          type: number
+          format: double
+          minimum: 0
+        remark:
+          type: string
+          maxLength: 2000
+
+    ErrorResponse:
+      type: object
+      properties:
+        status:
+          type: string
+        message:
+          type: string
+
+    ErrorDetailResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorResponse'

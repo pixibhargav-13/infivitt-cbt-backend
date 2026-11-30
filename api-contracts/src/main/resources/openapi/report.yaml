@@ -1,0 +1,648 @@
+openapi: 3.0.1
+info:
+  title: Infivitt CBT - Reports & Analytics API
+  description: |
+    Test reports (merit list, distribution, section and question analysis), cross-test results,
+    per-student performance analytics and role dashboards. Everything is computed from submitted,
+    server-scored attempts. Pass mark is 33%; grades follow the CBSE nine-point scale.
+  version: '1.0'
+servers:
+  - url: http://localhost:8080
+    description: Local Server
+
+security:
+  - bearerAuth: [ ]
+
+tags:
+  - name: report
+    description: Per-test report and export
+  - name: analytics
+    description: Student performance analytics
+  - name: dashboard
+    description: Role dashboards and the results overview
+
+paths:
+  /api/v1/tests/{testId}/report:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    get:
+      tags: [ report ]
+      summary: Full report of a test (teachers, admins)
+      operationId: getTestReport
+      responses:
+        '200':
+          description: Report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestReport'
+
+  /api/v1/tests/{testId}/report/export:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    get:
+      tags: [ report ]
+      summary: Merit list as CSV (Rank, Roll, Name, Section, Score, Total, Percent, Grade)
+      operationId: exportTestReport
+      responses:
+        '200':
+          description: CSV file
+          content:
+            text/csv:
+              schema:
+                type: string
+
+  /api/v1/results/overview:
+    get:
+      tags: [ dashboard ]
+      summary: Results across tests - per-test summary, toppers and section averages (admin)
+      operationId: getResultsOverview
+      parameters:
+        - name: classId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Overview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultsOverview'
+
+  /api/v1/students/{studentId}/analytics:
+    parameters:
+      - name: studentId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags: [ analytics ]
+      summary: Performance analytics of a student (admin, teacher, or the student themself)
+      operationId: getStudentAnalytics
+      responses:
+        '200':
+          description: Analytics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentAnalytics'
+
+  /api/v1/student/analytics:
+    get:
+      tags: [ analytics ]
+      summary: The signed-in student's own analytics
+      operationId: getMyAnalytics
+      responses:
+        '200':
+          description: Analytics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentAnalytics'
+
+  /api/v1/dashboard/admin:
+    get:
+      tags: [ dashboard ]
+      summary: Admin dashboard figures
+      operationId: getAdminDashboard
+      responses:
+        '200':
+          description: Dashboard
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDashboard'
+
+  /api/v1/dashboard/teacher:
+    get:
+      tags: [ dashboard ]
+      summary: The signed-in teacher's dashboard figures
+      operationId: getTeacherDashboard
+      responses:
+        '200':
+          description: Dashboard
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeacherDashboard'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    TestId:
+      name: testId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+
+  schemas:
+    Bucket:
+      type: object
+      required: [ label, count ]
+      properties:
+        label:
+          type: string
+          example: 40-59
+        count:
+          type: integer
+
+    SectionAverage:
+      type: object
+      required: [ sectionId, title, avgPercent ]
+      properties:
+        sectionId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        subjectId:
+          type: integer
+          format: int64
+        avgPercent:
+          type: number
+          format: double
+
+    RowSectionScore:
+      type: object
+      required: [ sectionId, score, total ]
+      properties:
+        sectionId:
+          type: integer
+          format: int64
+        score:
+          type: number
+          format: double
+        total:
+          type: number
+          format: double
+
+    ReportRow:
+      type: object
+      required: [ rank, attemptId, studentId, score, total, percent, grade ]
+      properties:
+        rank:
+          type: integer
+        attemptId:
+          type: integer
+          format: int64
+        studentId:
+          type: integer
+          format: int64
+        studentName:
+          type: string
+        rollNo:
+          type: string
+        section:
+          type: string
+        score:
+          type: number
+          format: double
+        total:
+          type: number
+          format: double
+        percent:
+          type: number
+          format: double
+        grade:
+          type: string
+        gradeColor:
+          type: string
+        correct:
+          type: integer
+        wrong:
+          type: integer
+        partial:
+          type: integer
+        skipped:
+          type: integer
+        pending:
+          type: integer
+        timeTakenSec:
+          type: integer
+          format: int64
+        tabSwitches:
+          type: integer
+        submittedAt:
+          type: string
+          format: date-time
+        submitReason:
+          type: string
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/RowSectionScore'
+
+    QuestionStat:
+      type: object
+      required: [ questionId, number, correctOrPartial, wrong, skipped, correctPercent, avgTimeSec ]
+      properties:
+        questionId:
+          type: integer
+          format: int64
+        number:
+          type: integer
+        sectionId:
+          type: integer
+          format: int64
+        type:
+          type: string
+        difficulty:
+          type: string
+        chapterId:
+          type: integer
+          format: int64
+        text:
+          type: string
+        marks:
+          type: number
+          format: double
+        correctOrPartial:
+          type: integer
+        wrong:
+          type: integer
+        skipped:
+          type: integer
+        pending:
+          type: integer
+        correctPercent:
+          type: integer
+        avgTimeSec:
+          type: integer
+
+    TestReport:
+      type: object
+      required: [ testId, title, status, total, avg, highest, lowest, passRate, appeared, eligible, inProgress, pendingEval, distribution, sectionAverages, rows, questionStats ]
+      properties:
+        testId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        status:
+          type: string
+        classId:
+          type: integer
+          format: int64
+        total:
+          type: number
+          format: double
+        avg:
+          type: number
+          format: double
+        highest:
+          type: number
+          format: double
+        lowest:
+          type: number
+          format: double
+        passRate:
+          type: number
+          format: double
+        appeared:
+          type: integer
+        eligible:
+          type: integer
+        inProgress:
+          type: integer
+        pendingEval:
+          type: integer
+        distribution:
+          type: array
+          items:
+            $ref: '#/components/schemas/Bucket'
+        sectionAverages:
+          type: array
+          items:
+            $ref: '#/components/schemas/SectionAverage'
+        rows:
+          type: array
+          description: Merit order (score, then earlier submission)
+          items:
+            $ref: '#/components/schemas/ReportRow'
+        questionStats:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionStat'
+
+    TestResultSummary:
+      type: object
+      required: [ testId, title, status, appeared, eligible, avg, highest, passRate, pendingEval ]
+      properties:
+        testId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        type:
+          type: string
+        classId:
+          type: integer
+          format: int64
+        className:
+          type: string
+        status:
+          type: string
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        appeared:
+          type: integer
+        eligible:
+          type: integer
+        avg:
+          type: number
+          format: double
+        highest:
+          type: number
+          format: double
+        passRate:
+          type: number
+          format: double
+        pendingEval:
+          type: integer
+
+    Topper:
+      type: object
+      required: [ studentId, avgPercent, tests ]
+      properties:
+        studentId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        rollNo:
+          type: string
+        classId:
+          type: integer
+          format: int64
+        section:
+          type: string
+        avgPercent:
+          type: number
+          format: double
+        tests:
+          type: integer
+
+    ClassSectionAverage:
+      type: object
+      required: [ classId, section, avgPercent, attempts ]
+      properties:
+        classId:
+          type: integer
+          format: int64
+        className:
+          type: string
+        section:
+          type: string
+        avgPercent:
+          type: number
+          format: double
+        attempts:
+          type: integer
+
+    ResultsOverview:
+      type: object
+      required: [ tests, toppers, sectionAverages ]
+      properties:
+        tests:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestResultSummary'
+        toppers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Topper'
+        sectionAverages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassSectionAverage'
+
+    TrendPoint:
+      type: object
+      required: [ testId, title, percent, classAvg ]
+      properties:
+        testId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        label:
+          type: string
+        type:
+          type: string
+        percent:
+          type: number
+          format: double
+        classAvg:
+          type: number
+          format: double
+        grade:
+          type: string
+        rank:
+          type: integer
+        outOf:
+          type: integer
+        percentile:
+          type: number
+          format: double
+        attemptId:
+          type: integer
+          format: int64
+        score:
+          type: number
+          format: double
+        total:
+          type: number
+          format: double
+        pending:
+          type: integer
+        submittedAt:
+          type: string
+          format: date-time
+
+    SubjectPerformance:
+      type: object
+      required: [ subjectId, pct, n ]
+      properties:
+        subjectId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        color:
+          type: string
+        pct:
+          type: integer
+        n:
+          type: integer
+          description: Questions attempted in this subject
+
+    ChapterPerformance:
+      type: object
+      required: [ chapterId, subjectId, pct, n ]
+      properties:
+        chapterId:
+          type: integer
+          format: int64
+        subjectId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        pct:
+          type: integer
+        n:
+          type: integer
+
+    StudentAnalytics:
+      type: object
+      required: [ studentId, testsTaken, avgPercent, bestPercent, trend, subjects, chapters, avgTimeSec ]
+      properties:
+        studentId:
+          type: integer
+          format: int64
+        studentName:
+          type: string
+        testsTaken:
+          type: integer
+        avgPercent:
+          type: number
+          format: double
+        bestPercent:
+          type: number
+          format: double
+        trend:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrendPoint'
+        subjects:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubjectPerformance'
+        chapters:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChapterPerformance'
+        avgTimeSec:
+          type: integer
+          description: Average seconds spent per question
+
+    StatusCounts:
+      type: object
+      required: [ draft, scheduled, live, completed ]
+      properties:
+        draft:
+          type: integer
+        scheduled:
+          type: integer
+        live:
+          type: integer
+        completed:
+          type: integer
+
+    BoardStat:
+      type: object
+      required: [ boardId, code, classes, students ]
+      properties:
+        boardId:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        color:
+          type: string
+        classes:
+          type: integer
+        students:
+          type: integer
+
+    SubjectQuestionCount:
+      type: object
+      required: [ subjectId, count ]
+      properties:
+        subjectId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        classId:
+          type: integer
+          format: int64
+        color:
+          type: string
+        count:
+          type: integer
+
+    AdminDashboard:
+      type: object
+      required: [ students, activeStudents, teachers, classes, boards, subjects, questions, tests, boardStats, questionsBySubject, recentTests ]
+      properties:
+        students:
+          type: integer
+        activeStudents:
+          type: integer
+        teachers:
+          type: integer
+        classes:
+          type: integer
+        boards:
+          type: integer
+        subjects:
+          type: integer
+        questions:
+          type: integer
+        tests:
+          $ref: '#/components/schemas/StatusCounts'
+        boardStats:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardStat'
+        questionsBySubject:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubjectQuestionCount'
+        recentTests:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestResultSummary'
+
+    TeacherDashboard:
+      type: object
+      required: [ teacherId, questionsInMySubjects, myQuestions, myTests, pendingEvaluation, upcoming, recent ]
+      properties:
+        teacherId:
+          type: integer
+          format: int64
+        questionsInMySubjects:
+          type: integer
+        myQuestions:
+          type: integer
+        myTests:
+          $ref: '#/components/schemas/StatusCounts'
+        pendingEvaluation:
+          type: integer
+        upcoming:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestResultSummary'
+        recent:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestResultSummary'
