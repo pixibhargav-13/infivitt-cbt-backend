@@ -50,6 +50,9 @@ public interface StudentRepository extends JpaRepository<StudentEntity, Long> {
       @Param("rollNo") String rollNo,
       @Param("excludeId") Long excludeId);
 
+  @Query("select s.userId from StudentEntity s where s.deleted = false and s.classId in :classIds")
+  List<Long> findUserIdsByClassIds(@Param("classIds") Collection<Long> classIds);
+
   @Query("select count(s) from StudentEntity s where s.deleted = false and s.classId = :classId")
   long countActiveByClass(@Param("classId") Long classId);
 

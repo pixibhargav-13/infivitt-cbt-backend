@@ -4,12 +4,14 @@ import com.infivitt.cbt.api.auth.AuthenticationApi;
 import com.infivitt.cbt.api.auth.model.AuthResponse;
 import com.infivitt.cbt.api.auth.model.ChangePasswordRequest;
 import com.infivitt.cbt.api.auth.model.CurrentUserResponse;
+import com.infivitt.cbt.api.auth.model.ForgotPasswordRequest;
 import com.infivitt.cbt.api.auth.model.LoginRequest;
 import com.infivitt.cbt.api.auth.model.RefreshTokenRequest;
 import com.infivitt.cbt.usermanagement.db.UserRole;
 import com.infivitt.cbt.usermanagement.security.CurrentUser;
 import com.infivitt.cbt.usermanagement.security.LoginRateLimiter;
 import com.infivitt.cbt.usermanagement.service.AuthService;
+import com.infivitt.cbt.usermanagement.service.PasswordResetService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController implements AuthenticationApi {
 
   private final AuthService authService;
+  private final PasswordResetService passwordResets;
   private final LoginRateLimiter rateLimiter;
   private final HttpServletRequest request;
 
@@ -50,6 +53,14 @@ public class AuthController implements AuthenticationApi {
   @Override
   public ResponseEntity<Void> changePassword(ChangePasswordRequest body) {
     authService.changePassword(CurrentUser.get(), body.getCurrentPassword(), body.getNewPassword());
+    return ResponseEntity.noContent().build();
+  }
+
+  @Override
+  public ResponseEntity<Void> forgotPassword(ForgotPasswordRequest body) {
+    rateLimiter.check(request.getRemoteAddr());
+    UserRole role = body.getRole() == null ? null : UserRole.valueOf(body.getRole().name());
+    passwordResets.request(body.getLogin(), role, request.getRemoteAddr());
     return ResponseEntity.noContent().build();
   }
 
