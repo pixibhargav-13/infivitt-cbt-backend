@@ -24,6 +24,8 @@ tags:
     description: Classes under a board, with sections and semesters
   - name: subject
     description: Subjects of a class and their chapter / topic syllabus
+  - name: syllabus
+    description: Syllabus documents (PDF) for a subject or one of its chapters
   - name: teacher
     description: Teachers, their subjects and class-teacher assignment
   - name: student
@@ -316,6 +318,82 @@ paths:
               schema:
                 $ref: '#/components/schemas/SubjectResponse'
 
+  /api/v1/subjects/{subjectId}/syllabus-files:
+    parameters:
+      - $ref: '#/components/parameters/SubjectId'
+    get:
+      tags: [ syllabus ]
+      summary: Syllabus documents of a subject, newest first (admins, and teachers of the subject)
+      operationId: listSyllabusFiles
+      responses:
+        '200':
+          description: Documents, without their content
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SyllabusFileResponse'
+    post:
+      tags: [ syllabus ]
+      summary: |
+        Upload a syllabus PDF (up to 20 MB) for the whole subject, or for one chapter when chapterId
+        is given. Admins, and teachers who teach the subject.
+      operationId: uploadSyllabusFile
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [ file ]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                title:
+                  type: string
+                  maxLength: 255
+                  description: Shown in the list; defaults to the file name
+                chapterId:
+                  type: integer
+                  format: int64
+                  description: Attach to this chapter instead of the whole subject
+      responses:
+        '201':
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyllabusFileResponse'
+
+  /api/v1/syllabus-files/{fileId}:
+    parameters:
+      - $ref: '#/components/parameters/SyllabusFileId'
+    delete:
+      tags: [ syllabus ]
+      summary: Remove a syllabus document (the person who uploaded it, or an admin)
+      operationId: deleteSyllabusFile
+      responses:
+        '204':
+          description: Removed
+
+  /api/v1/syllabus-files/{fileId}/download:
+    parameters:
+      - $ref: '#/components/parameters/SyllabusFileId'
+    get:
+      tags: [ syllabus ]
+      summary: Download a syllabus document
+      operationId: downloadSyllabusFile
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+
   /api/v1/teachers:
     get:
       tags: [ teacher ]
@@ -563,6 +641,13 @@ components:
       schema:
         type: integer
         format: int64
+    SyllabusFileId:
+      name: fileId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
     TeacherId:
       name: teacherId
       in: path
@@ -804,6 +889,38 @@ components:
             format: int64
         questionCount:
           type: integer
+
+    SyllabusFileResponse:
+      type: object
+      required: [ id, subjectId, title, fileName, sizeBytes, createdAt ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        subjectId:
+          type: integer
+          format: int64
+        chapterId:
+          type: integer
+          format: int64
+          description: Empty when the document covers the whole subject
+        chapterName:
+          type: string
+        title:
+          type: string
+        fileName:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        uploadedByName:
+          type: string
+        canDelete:
+          type: boolean
+          description: Whether the caller may remove it
+        createdAt:
+          type: string
+          format: date-time
 
     TeacherStatus:
       type: string

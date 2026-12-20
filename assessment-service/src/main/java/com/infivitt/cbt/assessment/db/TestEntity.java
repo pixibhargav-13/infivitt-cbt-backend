@@ -36,6 +36,14 @@ public class TestEntity extends BaseEntity {
     MOCK_TEST
   }
 
+  /** NONE until the teacher publishes; PENDING while it waits for an admin; then APPROVED or REJECTED. */
+  public enum Review {
+    NONE,
+    PENDING,
+    APPROVED,
+    REJECTED
+  }
+
   @Column(nullable = false)
   private String title;
 
@@ -90,6 +98,22 @@ public class TestEntity extends BaseEntity {
 
   @Column(name = "published_at")
   private Instant publishedAt;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "review_status", nullable = false, length = 10)
+  private Review reviewStatus = Review.NONE;
+
+  @Column(name = "submitted_at")
+  private Instant submittedAt;
+
+  @Column(name = "reviewed_at")
+  private Instant reviewedAt;
+
+  @Column(name = "reviewed_by_name")
+  private String reviewedByName;
+
+  @Column(name = "review_note", columnDefinition = "text")
+  private String reviewNote;
 
   @Column(name = "created_by_teacher_id")
   private Long createdByTeacherId;

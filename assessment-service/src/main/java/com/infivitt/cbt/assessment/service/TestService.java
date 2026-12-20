@@ -3,6 +3,7 @@ package com.infivitt.cbt.assessment.service;
 import com.infivitt.cbt.academic.service.AcademicLookup;
 import com.infivitt.cbt.api.assessment.model.TestRequest;
 import com.infivitt.cbt.api.assessment.model.TestResponse;
+import com.infivitt.cbt.api.assessment.model.TestReviewStatus;
 import com.infivitt.cbt.api.assessment.model.TestSectionDto;
 import com.infivitt.cbt.api.assessment.model.TestSettings;
 import com.infivitt.cbt.api.assessment.model.TestStatus;
@@ -52,7 +53,7 @@ public class TestService {
   private final Clock clock;
 
   @Transactional(readOnly = true)
-  public List<TestResponse> list(Long classId, TestStatus status, Boolean mine) {
+  public List<TestResponse> list(Long classId, TestStatus status, Boolean mine, TestReviewStatus review) {
     AuthenticatedUser me = CurrentUser.get();
     Instant now = clock.instant();
     List<TestEntity> list = tests.findAllWithSections(classId);
@@ -65,6 +66,10 @@ public class TestService {
           .toList();
     } else if (Boolean.TRUE.equals(mine)) {
       list = list.stream().filter(t -> me.userId().equals(t.getCreatedByUserId())).toList();
+    }
+    if (review != null) {
+      TestEntity.Review wanted = TestEntity.Review.valueOf(review.name());
+      list = list.stream().filter(t -> t.getReviewStatus() == wanted).toList();
     }
     if (status != null) {
       list = list.stream()
@@ -89,7 +94,7 @@ public class TestService {
     t.setCreatedByUserId(me.userId());
     applyMetadata(t, req);
     applySections(t, req.getSections());
-    if (Boolean.TRUE.equals(req.getPublish())) publishChecks(t);
+    if (Boolean.TRUE.equals(req.getPublish())) publishOrSubmit(t);
     tests.save(t);
     return toResponses(List.of(t), clock.instant()).getFirst();
   }
@@ -109,13 +114,27 @@ public class TestService {
       }
     }
     boolean negativeBefore = t.isNegativeMarking();
+    boolean wasLive = t.isPublished();
     applyMetadata(t, req);
     if (started) {
       renameSections(t, req.getSections());
     } else {
       applySections(t, req.getSections());
     }
-    if (Boolean.TRUE.equals(req.getPublish()) || t.isPublished()) publishChecks(t);
+    boolean publishAsked = Boolean.TRUE.equals(req.getPublish());
+    if (CurrentUser.get().isAdmin()) {
+      if (publishAsked || wasLive) publishOrSubmit(t);
+    } else if (wasLive && started) {
+      // Students are already writing it: it stays live, and its questions are frozen above.
+      requirePublishable(t);
+    } else if (wasLive) {
+      // An approved paper that changes is a different paper: it comes off and is approved again.
+      t.setPublished(false);
+      t.setPublishedAt(null);
+      publishOrSubmit(t);
+    } else if (publishAsked || t.getReviewStatus() == TestEntity.Review.PENDING) {
+      publishOrSubmit(t);
+    }
     if (started && negativeBefore != t.isNegativeMarking()) {
       events.publishEvent(new TestScoringChangedEvent(t.getId()));
     }
@@ -126,7 +145,35 @@ public class TestService {
   public TestResponse publish(Long id) {
     TestEntity t = require(id);
     checkWritable(t);
-    publishChecks(t);
+    publishOrSubmit(t);
+    return toResponses(List.of(t), clock.instant()).getFirst();
+  }
+
+  /** Admin: the paper goes live, and the questions in it are approved with it. */
+  @Transactional
+  public TestResponse approve(Long id) {
+    TestEntity t = require(id);
+    if (t.getReviewStatus() != TestEntity.Review.PENDING) {
+      throw new BusinessRuleException("This test is not waiting for approval.");
+    }
+    requirePublishable(t);
+    goLive(t);
+    return toResponses(List.of(t), clock.instant()).getFirst();
+  }
+
+  /** Admin: back to the teacher, with what to fix. */
+  @Transactional
+  public TestResponse reject(Long id, String note) {
+    String reason = Text.clean(note);
+    if (reason == null) throw new BusinessRuleException("Say what should be fixed.");
+    TestEntity t = require(id);
+    if (t.getReviewStatus() != TestEntity.Review.PENDING) {
+      throw new BusinessRuleException("This test is not waiting for approval.");
+    }
+    t.setReviewStatus(TestEntity.Review.REJECTED);
+    t.setReviewedAt(clock.instant());
+    t.setReviewedByName(CurrentUser.get().fullName());
+    t.setReviewNote(reason);
     return toResponses(List.of(t), clock.instant()).getFirst();
   }
 
@@ -139,6 +186,11 @@ public class TestService {
     }
     t.setPublished(false);
     t.setPublishedAt(null);
+    t.setReviewStatus(TestEntity.Review.NONE);
+    t.setSubmittedAt(null);
+    t.setReviewedAt(null);
+    t.setReviewedByName(null);
+    t.setReviewNote(null);
     return toResponses(List.of(t), clock.instant()).getFirst();
   }
 
@@ -308,19 +360,62 @@ public class TestService {
     return true;
   }
 
-  private void publishChecks(TestEntity t) {
+  /**
+   * "Publish" means two things. An admin's paper goes live at once. A teacher's is sent to the admin
+   * and stays hidden from students until it is approved.
+   */
+  private void publishOrSubmit(TestEntity t) {
+    requirePublishable(t);
+    AuthenticatedUser me = CurrentUser.get();
+    if (me.isAdmin()) {
+      goLive(t);
+      return;
+    }
+    if (t.isPublished()) return;
+    if (!t.getEndAt().isAfter(clock.instant())) {
+      throw new BusinessRuleException("The test window has already ended. Move it to a future time to publish.");
+    }
+    Set<Long> rejected = questions.rejectedAmong(allQuestionIds(t));
+    if (!rejected.isEmpty()) {
+      throw new BusinessRuleException(
+          "This test has " + rejected.size() + " question(s) the admin sent back. Fix or remove them first.");
+    }
+    t.setReviewStatus(TestEntity.Review.PENDING);
+    t.setSubmittedAt(clock.instant());
+    t.setReviewedAt(null);
+    t.setReviewedByName(null);
+    t.setReviewNote(null);
+  }
+
+  private void requirePublishable(TestEntity t) {
     int count = t.getSections().stream().mapToInt(s -> s.getQuestionIds().size()).sum();
     if (count == 0) throw new BusinessRuleException("Add at least one question before publishing.");
     if (t.getSections().stream().anyMatch(s -> s.getQuestionIds().isEmpty())) {
       throw new BusinessRuleException("Every section needs at least one question before publishing.");
     }
+  }
+
+  private void goLive(TestEntity t) {
+    Instant now = clock.instant();
     if (!t.isPublished()) {
-      if (!t.getEndAt().isAfter(clock.instant())) {
+      if (!t.getEndAt().isAfter(now)) {
         throw new BusinessRuleException("The test window has already ended. Move it to a future time to publish.");
       }
       t.setPublished(true);
-      t.setPublishedAt(clock.instant());
+      t.setPublishedAt(now);
     }
+    String reviewer = CurrentUser.get().fullName();
+    if (t.getReviewStatus() != TestEntity.Review.APPROVED) {
+      t.setReviewStatus(TestEntity.Review.APPROVED);
+      t.setReviewedAt(now);
+      t.setReviewedByName(reviewer);
+    }
+    t.setReviewNote(null);
+    questions.approvePending(allQuestionIds(t), reviewer, now);
+  }
+
+  private static Set<Long> allQuestionIds(TestEntity t) {
+    return t.getSections().stream().flatMap(s -> s.getQuestionIds().stream()).collect(Collectors.toSet());
   }
 
   private void checkReadable(TestEntity t) {

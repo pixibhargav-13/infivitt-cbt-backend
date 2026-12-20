@@ -30,6 +30,8 @@ tags:
     description: Question CRUD, search, duplicate
   - name: question-import
     description: Bulk import and bulk delete
+  - name: question-review
+    description: Admin approval of questions written by teachers
 
 paths:
   /api/v1/questions:
@@ -67,6 +69,12 @@ paths:
           schema:
             type: integer
             format: int64
+        - name: review
+          in: query
+          required: false
+          description: Only questions in this review state
+          schema:
+            $ref: '#/components/schemas/QuestionReviewStatus'
         - name: q
           in: query
           required: false
@@ -146,6 +154,42 @@ paths:
       responses:
         '204':
           description: Deleted
+
+  /api/v1/questions/review/approve:
+    post:
+      tags: [ question-review ]
+      summary: Approve questions waiting for review (admin)
+      operationId: approveQuestions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionIdList'
+      responses:
+        '204':
+          description: Approved
+
+  /api/v1/questions/{questionId}/reject:
+    parameters:
+      - $ref: '#/components/parameters/QuestionId'
+    post:
+      tags: [ question-review ]
+      summary: Send a question back to its author with a note (admin)
+      operationId: rejectQuestion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionReviewDecision'
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionResponse'
 
   /api/v1/questions/{questionId}:
     parameters:
@@ -227,6 +271,21 @@ components:
     Difficulty:
       type: string
       enum: [ Easy, Medium, Hard ]
+
+    QuestionReviewStatus:
+      type: string
+      description: Questions written by a teacher are Pending until an admin approves or rejects them.
+      enum: [ Pending, Approved, Rejected ]
+
+    QuestionReviewDecision:
+      type: object
+      required: [ note ]
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: What the author should fix
 
     Bloom:
       type: string
@@ -394,6 +453,16 @@ components:
           description: Teacher id of the author (empty when an admin wrote it)
         createdByName:
           type: string
+        reviewStatus:
+          $ref: '#/components/schemas/QuestionReviewStatus'
+        reviewNote:
+          type: string
+          description: Why it was rejected
+        reviewedByName:
+          type: string
+        reviewedAt:
+          type: string
+          format: date-time
         createdAt:
           type: string
           format: date-time

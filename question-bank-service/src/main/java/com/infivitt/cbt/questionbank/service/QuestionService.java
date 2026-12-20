@@ -7,6 +7,7 @@ import com.infivitt.cbt.api.questionbank.model.QuestionImportResponse;
 import com.infivitt.cbt.api.questionbank.model.QuestionPage;
 import com.infivitt.cbt.api.questionbank.model.QuestionRequest;
 import com.infivitt.cbt.api.questionbank.model.QuestionResponse;
+import com.infivitt.cbt.api.questionbank.model.QuestionReviewStatus;
 import com.infivitt.cbt.api.questionbank.model.QuestionType;
 import com.infivitt.cbt.common.exception.BusinessRuleException;
 import com.infivitt.cbt.common.exception.Exceptions;
@@ -20,6 +21,7 @@ import com.infivitt.cbt.questionbank.domain.QuestionKind;
 import com.infivitt.cbt.questionbank.domain.QuestionScoringChangedEvent;
 import com.infivitt.cbt.usermanagement.security.AuthenticatedUser;
 import com.infivitt.cbt.usermanagement.security.CurrentUser;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -44,11 +46,12 @@ public class QuestionService {
   private final QuestionRepository questions;
   private final AcademicLookup academic;
   private final ApplicationEventPublisher events;
+  private final Clock clock;
 
   @Transactional(readOnly = true)
   public QuestionPage list(
-      Long subjectId, Long chapterId, QuestionType type, Difficulty difficulty, Long createdBy, String q,
-      Integer page, Integer size) {
+      Long subjectId, Long chapterId, QuestionType type, Difficulty difficulty, Long createdBy,
+      QuestionReviewStatus review, String q, Integer page, Integer size) {
     AuthenticatedUser me = CurrentUser.get();
     boolean scoped = !me.isAdmin();
     Collection<Long> scope = scoped ? nonEmpty(academic.teacherSubjectIds(me.teacherId())) : List.of(-1L);
@@ -61,6 +64,7 @@ public class QuestionService {
             type == null ? null : QuestionKind.valueOf(type.name()),
             difficulty == null ? null : QuestionEntity.Difficulty.valueOf(difficulty.name()),
             createdBy,
+            review == null ? null : QuestionEntity.Review.valueOf(review.name()),
             Text.likePattern(q),
             Pages.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))));
     Map<Long, String> authors = authors(result.getContent());
@@ -91,6 +95,7 @@ public class QuestionService {
     checkWritable(q.getSubjectId());
     String before = q.scoringFingerprint();
     applyChecked(q, req);
+    markForReview(q);
     if (!before.equals(q.scoringFingerprint())) {
       events.publishEvent(new QuestionScoringChangedEvent(q.getId()));
     }
@@ -102,6 +107,33 @@ public class QuestionService {
     QuestionEntity source = require(id);
     checkReadable(source.getSubjectId());
     return toResponse(questions.save(build(QuestionMapper.toRequest(source))));
+  }
+
+  /** Admin: approve questions that are waiting. Ids that are not waiting are left as they are. */
+  @Transactional
+  public void approve(List<Long> ids) {
+    if (ids == null || ids.isEmpty()) return;
+    AuthenticatedUser me = CurrentUser.get();
+    for (QuestionEntity q : questions.findActiveByIds(ids)) {
+      if (q.getReviewStatus() == QuestionEntity.Review.APPROVED) continue;
+      q.setReviewStatus(QuestionEntity.Review.APPROVED);
+      q.setReviewedAt(clock.instant());
+      q.setReviewedByName(me.fullName());
+      q.setReviewNote(null);
+    }
+  }
+
+  /** Admin: send a question back to its author. */
+  @Transactional
+  public QuestionResponse reject(Long id, String note) {
+    String reason = Text.clean(note);
+    if (reason == null) throw new BusinessRuleException("Say what should be fixed.");
+    QuestionEntity q = require(id);
+    q.setReviewStatus(QuestionEntity.Review.REJECTED);
+    q.setReviewedAt(clock.instant());
+    q.setReviewedByName(CurrentUser.get().fullName());
+    q.setReviewNote(reason);
+    return toResponse(q);
   }
 
   /** Soft delete: tests and results that already use the question keep it. */
@@ -150,6 +182,7 @@ public class QuestionService {
     applyChecked(q, req);
     q.setCreatedByTeacherId(me.isTeacher() ? me.teacherId() : null);
     q.setCreatedByUserId(me.userId());
+    markForReview(q);
     return q;
   }
 
@@ -165,6 +198,25 @@ public class QuestionService {
     QuestionValidator.apply(q, req);
     q.setSubjectId(req.getSubjectId());
     q.setChapterId(req.getChapterId());
+  }
+
+  /**
+   * What a teacher writes or changes waits for an admin; what an admin writes is approved as written.
+   * An admin's edit leaves the state alone, so tidying a waiting question doesn't approve it by accident.
+   */
+  private void markForReview(QuestionEntity q) {
+    AuthenticatedUser me = CurrentUser.get();
+    if (me.isAdmin()) {
+      if (q.getId() != null) return;
+      q.setReviewStatus(QuestionEntity.Review.APPROVED);
+      q.setReviewedAt(clock.instant());
+      q.setReviewedByName(me.fullName());
+    } else {
+      q.setReviewStatus(QuestionEntity.Review.PENDING);
+      q.setReviewedAt(null);
+      q.setReviewedByName(null);
+    }
+    q.setReviewNote(null);
   }
 
   private void checkReadable(Long subjectId) {

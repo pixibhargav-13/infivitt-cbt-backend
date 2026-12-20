@@ -21,6 +21,8 @@ security:
 tags:
   - name: test
     description: Test paper authoring and publishing (teachers, admins)
+  - name: test-review
+    description: Admin approval of tests that teachers send for publishing
 
 paths:
   /api/v1/tests:
@@ -46,6 +48,12 @@ paths:
           description: Only tests created by the caller
           schema:
             type: boolean
+        - name: review
+          in: query
+          required: false
+          description: Only tests in this review state
+          schema:
+            $ref: '#/components/schemas/TestReviewStatus'
       responses:
         '200':
           description: Tests, newest first
@@ -117,11 +125,11 @@ paths:
       - $ref: '#/components/parameters/TestId'
     post:
       tags: [ test ]
-      summary: Publish a draft so the class can see and take it
+      summary: Publish a draft. An admin's test goes live; a teacher's is sent to the admin for approval.
       operationId: publishTest
       responses:
         '200':
-          description: Published
+          description: Published, or waiting for approval
           content:
             application/json:
               schema:
@@ -137,6 +145,42 @@ paths:
       responses:
         '200':
           description: Back to draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+
+  /api/v1/tests/{testId}/approve:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    post:
+      tags: [ test-review ]
+      summary: Approve a test waiting for review, which publishes it (admin)
+      operationId: approveTest
+      responses:
+        '200':
+          description: Approved and published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+
+  /api/v1/tests/{testId}/reject:
+    parameters:
+      - $ref: '#/components/parameters/TestId'
+    post:
+      tags: [ test-review ]
+      summary: Send a test back to its teacher with a note (admin)
+      operationId: rejectTest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestReviewDecision'
+      responses:
+        '200':
+          description: Rejected
           content:
             application/json:
               schema:
@@ -181,6 +225,23 @@ components:
     TestStatus:
       type: string
       enum: [ Draft, Scheduled, Live, Completed ]
+
+    TestReviewStatus:
+      type: string
+      description: |
+        None until the teacher publishes; Pending while it waits for an admin; Approved once live;
+        Rejected when the admin sent it back.
+      enum: [ None, Pending, Approved, Rejected ]
+
+    TestReviewDecision:
+      type: object
+      required: [ note ]
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: What the teacher should fix
 
     TestSettings:
       type: object
@@ -325,6 +386,20 @@ components:
         publishedAt:
           type: string
           format: date-time
+        reviewStatus:
+          $ref: '#/components/schemas/TestReviewStatus'
+        reviewNote:
+          type: string
+          description: Why it was rejected
+        reviewedByName:
+          type: string
+        reviewedAt:
+          type: string
+          format: date-time
+        submittedAt:
+          type: string
+          format: date-time
+          description: When the teacher sent it for approval
         totalMarks:
           type: number
           format: double

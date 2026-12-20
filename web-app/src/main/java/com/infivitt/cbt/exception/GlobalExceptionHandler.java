@@ -93,6 +93,11 @@ public class GlobalExceptionHandler {
     return client(HttpStatus.CONFLICT, req, ex, message);
   }
 
+  @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+  public ResponseEntity<ErrorDetailResponse> tooLarge(HttpServletRequest req, Exception ex) {
+    return client(HttpStatus.PAYLOAD_TOO_LARGE, req, ex, "The file is larger than 20 MB.");
+  }
+
   @ExceptionHandler({ObjectOptimisticLockingFailureException.class, PessimisticLockingFailureException.class})
   public ResponseEntity<ErrorDetailResponse> concurrent(HttpServletRequest req, Exception ex) {
     return client(HttpStatus.CONFLICT, req, ex, "Someone else changed this at the same time. Reload and try again.");

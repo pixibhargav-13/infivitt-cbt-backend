@@ -7,6 +7,7 @@ import com.infivitt.cbt.api.questionbank.model.NumericAnswer;
 import com.infivitt.cbt.api.questionbank.model.QuestionOption;
 import com.infivitt.cbt.api.questionbank.model.QuestionRequest;
 import com.infivitt.cbt.api.questionbank.model.QuestionResponse;
+import com.infivitt.cbt.api.questionbank.model.QuestionReviewStatus;
 import com.infivitt.cbt.api.questionbank.model.QuestionType;
 import com.infivitt.cbt.common.util.Times;
 import com.infivitt.cbt.questionbank.db.QuestionEntity;
@@ -39,6 +40,10 @@ public final class QuestionMapper {
         .tags(new ArrayList<>(q.getTags()))
         .createdBy(q.getCreatedByTeacherId())
         .createdByName(authorName)
+        .reviewStatus(QuestionReviewStatus.valueOf(q.getReviewStatus().name()))
+        .reviewNote(q.getReviewNote())
+        .reviewedByName(q.getReviewedByName())
+        .reviewedAt(Times.toOffset(q.getReviewedAt()))
         .createdAt(Times.toOffset(q.getCreatedAt()))
         .updatedAt(Times.toOffset(q.getUpdatedAt()));
   }

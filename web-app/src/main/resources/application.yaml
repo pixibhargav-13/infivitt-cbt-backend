@@ -13,6 +13,12 @@ server:
 spring:
   application:
     name: infivitt-cbt
+  servlet:
+    multipart:
+      # Syllabus PDFs. Keep in step with SyllabusFileService.MAX_BYTES; a reverse proxy in front
+      # (nginx client_max_body_size) must allow at least this much too.
+      max-file-size: 20MB
+      max-request-size: 21MB
   lifecycle:
     timeout-per-shutdown-phase: 20s
   datasource:

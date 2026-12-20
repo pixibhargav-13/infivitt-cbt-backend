@@ -1,6 +1,7 @@
 package com.infivitt.cbt.assessment.service;
 
 import com.infivitt.cbt.api.assessment.model.TestResponse;
+import com.infivitt.cbt.api.assessment.model.TestReviewStatus;
 import com.infivitt.cbt.api.assessment.model.TestSectionDto;
 import com.infivitt.cbt.api.assessment.model.TestSettings;
 import com.infivitt.cbt.api.assessment.model.TestStatus;
@@ -64,6 +65,11 @@ public final class TestMapper {
         .status(status(TestSnapshot.statusOf(t.isPublished(), t.getStartAt(), t.getEndAt(), now)))
         .published(t.isPublished())
         .publishedAt(Times.toOffset(t.getPublishedAt()))
+        .reviewStatus(TestReviewStatus.valueOf(t.getReviewStatus().name()))
+        .reviewNote(t.getReviewNote())
+        .reviewedByName(t.getReviewedByName())
+        .reviewedAt(Times.toOffset(t.getReviewedAt()))
+        .submittedAt(Times.toOffset(t.getSubmittedAt()))
         .totalMarks(Numbers.round2(totalMarks))
         .questionCount(questionCount)
         .attemptCount((int) started)

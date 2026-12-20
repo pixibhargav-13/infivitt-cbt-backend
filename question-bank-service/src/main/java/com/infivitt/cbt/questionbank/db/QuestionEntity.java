@@ -12,6 +12,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
@@ -36,6 +37,13 @@ public class QuestionEntity extends BaseEntity {
     ANALYSE,
     EVALUATE,
     CREATE
+  }
+
+  /** A teacher's question is PENDING until an admin approves or rejects it. */
+  public enum Review {
+    PENDING,
+    APPROVED,
+    REJECTED
   }
 
   @Column(name = "subject_id", nullable = false)
@@ -103,6 +111,19 @@ public class QuestionEntity extends BaseEntity {
 
   @Column(name = "created_by_user_id")
   private Long createdByUserId;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "review_status", nullable = false, length = 10)
+  private Review reviewStatus = Review.APPROVED;
+
+  @Column(name = "reviewed_at")
+  private Instant reviewedAt;
+
+  @Column(name = "reviewed_by_name")
+  private String reviewedByName;
+
+  @Column(name = "review_note", columnDefinition = "text")
+  private String reviewNote;
 
   @Column(nullable = false)
   private boolean deleted;

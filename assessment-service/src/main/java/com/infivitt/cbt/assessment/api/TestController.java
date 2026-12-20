@@ -3,6 +3,7 @@ package com.infivitt.cbt.assessment.api;
 import com.infivitt.cbt.api.assessment.TestApi;
 import com.infivitt.cbt.api.assessment.model.TestRequest;
 import com.infivitt.cbt.api.assessment.model.TestResponse;
+import com.infivitt.cbt.api.assessment.model.TestReviewStatus;
 import com.infivitt.cbt.api.assessment.model.TestStatus;
 import com.infivitt.cbt.assessment.service.TestService;
 import java.util.List;
@@ -21,8 +22,9 @@ public class TestController implements TestApi {
   private final TestService service;
 
   @Override
-  public ResponseEntity<List<TestResponse>> listTests(Long classId, TestStatus status, Boolean mine) {
-    return ResponseEntity.ok(service.list(classId, status, mine));
+  public ResponseEntity<List<TestResponse>> listTests(
+      Long classId, TestStatus status, Boolean mine, TestReviewStatus review) {
+    return ResponseEntity.ok(service.list(classId, status, mine, review));
   }
 
   @Override

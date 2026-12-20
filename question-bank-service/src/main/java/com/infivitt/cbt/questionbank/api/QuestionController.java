@@ -5,6 +5,7 @@ import com.infivitt.cbt.api.questionbank.model.Difficulty;
 import com.infivitt.cbt.api.questionbank.model.QuestionPage;
 import com.infivitt.cbt.api.questionbank.model.QuestionRequest;
 import com.infivitt.cbt.api.questionbank.model.QuestionResponse;
+import com.infivitt.cbt.api.questionbank.model.QuestionReviewStatus;
 import com.infivitt.cbt.api.questionbank.model.QuestionType;
 import com.infivitt.cbt.questionbank.service.QuestionService;
 import lombok.RequiredArgsConstructor;
@@ -23,9 +24,9 @@ public class QuestionController implements QuestionApi {
 
   @Override
   public ResponseEntity<QuestionPage> listQuestions(
-      Long subjectId, Long chapterId, QuestionType type, Difficulty difficulty, Long createdBy, String q,
-      Integer page, Integer size) {
-    return ResponseEntity.ok(service.list(subjectId, chapterId, type, difficulty, createdBy, q, page, size));
+      Long subjectId, Long chapterId, QuestionType type, Difficulty difficulty, Long createdBy,
+      QuestionReviewStatus review, String q, Integer page, Integer size) {
+    return ResponseEntity.ok(service.list(subjectId, chapterId, type, difficulty, createdBy, review, q, page, size));
   }
 
   @Override
