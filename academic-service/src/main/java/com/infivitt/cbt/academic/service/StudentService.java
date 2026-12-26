@@ -72,12 +72,21 @@ public class StudentService {
     return AcademicMapper.toResponse(require(id));
   }
 
+  /** Someone who was removed earlier and is added again gets their old record back, history included. */
   @Transactional
   public StudentCreatedResponse create(StudentRequest req) {
-    StudentEntity s = new StudentEntity();
-    apply(s, req, null);
+    StudentEntity s =
+        Optional.ofNullable(Text.lowerEmail(req.getEmail())).flatMap(students::findDeletedByEmail).orElseGet(StudentEntity::new);
+    boolean restored = s.isDeleted();
+    apply(s, req, s.getId());
+    if (restored) {
+      s.setDeleted(false);
+      if (req.getStatus() == null) s.setStatus(StudentEntity.Status.ACTIVE);
+    }
     UserAccountService.CreatedAccount account =
-        accounts.createAccount(s.getEmail(), s.getName(), UserRole.STUDENT, req.getPassword());
+        restored
+            ? accounts.restoreAccount(s.getUserId(), s.getName(), req.getPassword())
+            : accounts.createAccount(s.getEmail(), s.getName(), UserRole.STUDENT, req.getPassword());
     s.setUserId(account.user().getId());
     students.save(s);
     if (s.getStatus() == StudentEntity.Status.INACTIVE) accounts.setActive(s.getUserId(), false);

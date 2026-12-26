@@ -59,8 +59,7 @@ public class AuthController implements AuthenticationApi {
   @Override
   public ResponseEntity<Void> forgotPassword(ForgotPasswordRequest body) {
     rateLimiter.check(request.getRemoteAddr());
-    UserRole role = body.getRole() == null ? null : UserRole.valueOf(body.getRole().name());
-    passwordResets.request(body.getLogin(), role, request.getRemoteAddr());
+    passwordResets.request(body.getLogin(), request.getRemoteAddr());
     return ResponseEntity.noContent().build();
   }
 

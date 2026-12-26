@@ -57,6 +57,19 @@ public class UserAccountService {
     return new CreatedAccount(users.save(user), generated);
   }
 
+  /**
+   * Switches a removed person's account back on when they are added again. They get a new password;
+   * the old one stays dead.
+   */
+  @Transactional
+  public CreatedAccount restoreAccount(Long userId, String fullName, String rawPassword) {
+    AppUserEntity user = require(userId);
+    user.setFullName(requireName(fullName));
+    String password = resetPassword(userId, rawPassword);
+    setActive(userId, true);
+    return new CreatedAccount(user, Text.clean(rawPassword) == null ? password : null);
+  }
+
   @Transactional
   public void updateProfile(Long userId, String email, String fullName) {
     AppUserEntity user = require(userId);

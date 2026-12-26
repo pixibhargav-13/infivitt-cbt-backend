@@ -14,6 +14,10 @@ public interface StudentRepository extends JpaRepository<StudentEntity, Long> {
   @Query("select s from StudentEntity s where s.id = :id and s.deleted = false")
   Optional<StudentEntity> findActive(@Param("id") Long id);
 
+  /** A removed student: their account still holds the email, so adding them again restores this row. */
+  @Query("select s from StudentEntity s where s.deleted = true and lower(s.email) = lower(:email)")
+  Optional<StudentEntity> findDeletedByEmail(@Param("email") String email);
+
   @Query("select s.id from StudentEntity s where s.userId = :userId")
   Optional<Long> findIdByUserId(@Param("userId") Long userId);
 

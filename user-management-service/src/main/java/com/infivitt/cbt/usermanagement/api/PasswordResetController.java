@@ -53,6 +53,7 @@ public class PasswordResetController implements PasswordResetApi {
         .status(PasswordResetStatus.fromValue(i.request().getStatus().name()))
         .requestedAt(Times.toOffset(i.request().getCreatedAt()))
         .resolvedAt(Times.toOffset(i.request().getResolvedAt()))
-        .resolvedBy(i.request().getResolvedByName());
+        .resolvedBy(i.request().getResolvedByName())
+        .canReissue(i.canReissue());
   }
 }

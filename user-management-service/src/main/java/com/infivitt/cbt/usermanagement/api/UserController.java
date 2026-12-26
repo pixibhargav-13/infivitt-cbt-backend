@@ -10,6 +10,7 @@ import com.infivitt.cbt.common.exception.BusinessRuleException;
 import com.infivitt.cbt.common.util.Times;
 import com.infivitt.cbt.usermanagement.db.AppUserEntity;
 import com.infivitt.cbt.usermanagement.security.CurrentUser;
+import com.infivitt.cbt.usermanagement.service.PasswordResetService;
 import com.infivitt.cbt.usermanagement.service.UserAccountService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserController implements UserApi {
 
   private final UserAccountService accounts;
+  private final PasswordResetService passwordResets;
 
   @Override
   public ResponseEntity<List<UserResponse>> listUsers(UserRole role, String q) {
@@ -32,7 +34,7 @@ public class UserController implements UserApi {
 
   @Override
   public ResponseEntity<CredentialResponse> resetPassword(Long userId, ResetPasswordRequest body) {
-    String password = accounts.resetPassword(userId, body == null ? null : body.getNewPassword());
+    String password = passwordResets.resetDirectly(CurrentUser.get(), userId, body == null ? null : body.getNewPassword());
     AppUserEntity user = accounts.require(userId);
     return ResponseEntity.ok(
         new CredentialResponse().userId(userId).login(user.getEmail()).temporaryPassword(password));

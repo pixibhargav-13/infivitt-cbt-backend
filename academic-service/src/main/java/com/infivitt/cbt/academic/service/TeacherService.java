@@ -24,6 +24,7 @@ import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -55,19 +56,31 @@ public class TeacherService {
     return toResponse(require(id));
   }
 
+  /** Someone who was removed earlier and is added again gets their old record back, history included. */
   @Transactional
   public TeacherCreatedResponse create(TeacherRequest req) {
-    TeacherEntity t = new TeacherEntity();
-    apply(t, req, null);
+    TeacherEntity t =
+        Optional.ofNullable(Text.lowerEmail(req.getEmail())).flatMap(teachers::findDeletedByEmail).orElseGet(TeacherEntity::new);
+    boolean restored = t.isDeleted();
+    apply(t, req, t.getId());
+    if (restored) {
+      // The old employee id may have been given to someone else since. Checked while the row is still
+      // marked deleted, because the unique index applies as soon as it isn't.
+      if (teachers.empIdTaken(t.getEmpId(), t.getId())) t.setEmpId(nextEmpId());
+      t.setDeleted(false);
+      if (req.getStatus() == null) t.setStatus(TeacherEntity.Status.ACTIVE);
+    }
     UserAccountService.CreatedAccount account =
-        accounts.createAccount(t.getEmail(), t.getName(), UserRole.TEACHER, req.getPassword());
+        restored
+            ? accounts.restoreAccount(t.getUserId(), t.getName(), req.getPassword())
+            : accounts.createAccount(t.getEmail(), t.getName(), UserRole.TEACHER, req.getPassword());
     t.setUserId(account.user().getId());
     if (t.getEmpId() == null) t.setEmpId(nextEmpId());
     if (t.getJoinedAt() == null) t.setJoinedAt(LocalDate.now(clock));
     teachers.save(t);
     if (t.getStatus() == TeacherEntity.Status.INACTIVE) accounts.setActive(t.getUserId(), false);
     return new TeacherCreatedResponse()
-        .teacher(AcademicMapper.toResponse(t, 0, 0))
+        .teacher(toResponse(t))
         .credential(new Credential().userId(t.getUserId()).login(account.user().getEmail()).temporaryPassword(account.generatedPassword()));
   }
 

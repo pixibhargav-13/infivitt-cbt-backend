@@ -12,6 +12,10 @@ public interface TeacherRepository extends JpaRepository<TeacherEntity, Long> {
   @Query("select t from TeacherEntity t where t.id = :id and t.deleted = false")
   Optional<TeacherEntity> findActive(@Param("id") Long id);
 
+  /** A removed teacher: their account still holds the email, so adding them again restores this row. */
+  @Query("select t from TeacherEntity t where t.deleted = true and lower(t.email) = lower(:email)")
+  Optional<TeacherEntity> findDeletedByEmail(@Param("email") String email);
+
   @Query("select t.id from TeacherEntity t where t.userId = :userId")
   Optional<Long> findIdByUserId(@Param("userId") Long userId);
 

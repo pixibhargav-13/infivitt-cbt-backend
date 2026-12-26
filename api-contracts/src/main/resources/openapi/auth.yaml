@@ -177,6 +177,9 @@ paths:
     post:
       tags: [ password-reset ]
       summary: Issue a temporary password for the account and close the request
+      description: |
+        Also accepts a request that was already resolved while its `canReissue` is true, for when the
+        temporary password was lost before it was used. The earlier temporary password stops working.
       operationId: resolvePasswordResetRequest
       security:
         - bearerAuth: [ ]
@@ -332,7 +335,7 @@ components:
           maxLength: 255
         role:
           $ref: '#/components/schemas/UserRole'
-          description: Optional. The portal chosen on the sign-in page; a request for a different role's account is ignored.
+          description: Optional and ignored. The request is recorded whichever portal was chosen on the sign-in page.
 
     PasswordResetStatus:
       type: string
@@ -364,6 +367,9 @@ components:
           format: date-time
         resolvedBy:
           type: string
+        canReissue:
+          type: boolean
+          description: Resolved in the last 24 hours and the temporary password not used yet, so another can be issued.
 
     RefreshTokenRequest:
       type: object
